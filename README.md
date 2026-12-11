@@ -1,0 +1,93 @@
+# IronStock — Customer Storefront + Admin Console
+
+A single Vite + React + Tailwind application connected to one Supabase project. Customers can browse products and submit guest orders without creating an account. Authorized staff use the protected admin console to manage products, customers, orders, inventory, reporting, and operator accounts.
+
+## 1. Run locally
+
+Requirements: Node.js 20+ and npm.
+
+```bash
+npm install
+# Windows PowerShell
+Copy-Item .env.example .env
+
+# macOS / Linux
+# cp .env.example .env
+
+npm run dev
+```
+
+Open the local Vite URL printed in your terminal.
+
+The app runs in **Demo Preview** mode when `.env` does not contain valid Supabase credentials. Demo records are clearly labeled and stored only in this browser's local storage. This mode is for reviewing the UI and user flow; it is not a shared or production database.
+
+Demo admin portal: `/admin/login`. In Demo Preview mode, enter any email and password, or use the “Fill demo credentials” shortcut.
+
+## 2. Connect the single Supabase project
+
+1. Create one Supabase project for this Hardware Services application.
+2. Open **Project Settings → API**.
+3. Copy the Project URL and `anon` / publishable key into `.env`:
+
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+```
+
+4. Restart `npm run dev` after editing `.env`.
+5. In the Supabase SQL Editor, run `supabase/schema.sql` once.
+6. (Optional) In a disposable/demo project only, run `supabase/seed_demo_catalog.sql` to insert sample products and opening stock. Do not run the demo seed in production.
+7. Add your first administrator in **Authentication → Users → Add user**. Use a confirmed email and a strong password.
+8. Promote that first account to Administrator in the SQL Editor (replace the email):
+
+```sql
+update public.profiles
+set role = 'admin', is_active = true
+where id = (
+  select id from auth.users where email = 'admin@yourcompany.com'
+);
+```
+
+9. Sign in at `/admin/login`. Add products and opening stock from Products.
+
+No customer sign-up is required. The customer storefront is public; checkout calls the `place_customer_order` database function. It validates the current product prices and stock, creates/updates the customer record, records order items, and reserves stock in one database transaction.
+
+## 3. Deploy operator provisioning function
+
+The admin console creates staff accounts through a Supabase Edge Function so the service-role key never enters the browser.
+
+Install / use the Supabase CLI, link this project, then deploy:
+
+```bash
+supabase login
+supabase link --project-ref YOUR_PROJECT_REF
+supabase functions deploy create-user
+```
+
+Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to the deployed function. Do not add the service-role key to any `VITE_` environment variable.
+
+## 4. Main behavior
+
+- **Public storefront:** Homepage, product catalog, category filters, product details, shopping cart, guest checkout, and order lookup.
+- **Admin:** Dashboard, products, customer directory, order processing, inventory restock, reports, user management, and settings.
+- **Order lifecycle:** Pending → Confirmed → Processing → Ready → Completed. Cancellation releases reserved stock. Mark an order Completed only after fulfillment and payment are verified.
+- **Stock control:** Guest checkout validates stock and reserves ordered quantities server-side. Manual stock additions and adjustments are recorded through a database function with role checks.
+- **Roles:** `admin`, `cashier`, and `inventory`. Navigation visibility is only a convenience; Supabase RLS and secured functions enforce access.
+- **Customer identity:** Customers are external parties and do not need accounts. Order lookup requires both the order reference and checkout email.
+
+## 5. Stack
+
+- Vite + React
+- Tailwind CSS + custom responsive design system
+- React Router
+- Lucide icons + Recharts
+- Supabase Auth, PostgreSQL, RLS, RPC functions, and Edge Functions
+
+## 6. Important production notes
+
+- Configure Supabase Auth email/password security and your organization's password policy.
+- Restrict the public catalog RPC and guest checkout RPC to the intended anonymous/visitor use cases; monitor abuse and add CAPTCHA / rate limiting before public production launch.
+- Configure production CORS and allowed redirect URLs in Supabase Auth.
+- Set up product image Storage and backups before uploading business-critical assets.
+- Confirm tax, delivery charges, payment collection, invoice numbering, and local business requirements with the business. The current checkout intentionally submits an order request; it does not collect online card payments or calculate delivery fees.
+- Review RLS policies and test each role using separate accounts before launch.
