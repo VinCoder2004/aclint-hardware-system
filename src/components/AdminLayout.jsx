@@ -22,9 +22,9 @@ export default function AdminLayout() {
   const [query, setQuery] = useState('')
   const location = useLocation(); const navigate = useNavigate()
   const title = titles[location.pathname] || 'Admin Console'
-  const role = user?.role || 'cashier'
+  const role = user?.role
   const name = profile?.full_name || user?.full_name || user?.email || 'Staff'
-  const allowed = items.filter(item => item.roles.includes(role))
+  const allowed = items.filter(item => role && item.roles.includes(role))
   const matches = query ? allowed.filter(x => x.label.toLowerCase().includes(query.toLowerCase())) : []
   const go = (to) => { navigate(to); setQuery(''); setOpen(false) }
   const logout = async () => { await signOut(); navigate('/admin/login') }

@@ -7,7 +7,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
   email text unique,
-  role text not null default 'cashier' check (role in ('admin','cashier','inventory','customer')),
+  role text not null default 'customer' check (role in ('admin','cashier','inventory','customer')),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -150,12 +150,18 @@ create trigger customers_set_updated_at before update on public.customers for ea
 drop trigger if exists orders_set_updated_at on public.orders;
 create trigger orders_set_updated_at before update on public.orders for each row execute function public.set_updated_at();
 
--- New Auth users are not self-registerable in the UI. The Edge Function below provisions them.
+-- All direct Supabase Auth registrations are customer accounts by default.
+-- Staff accounts are provisioned only through the protected create-user Edge Function,
+-- which explicitly sets admin/cashier/inventory after creating the Auth user.
 create or replace function public.handle_new_auth_user()
-returns trigger language plpgsql security definer set search_path = public as $$
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
 begin
   insert into public.profiles(id, full_name, email, role)
-  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), new.email, case when new.raw_user_meta_data->>'requested_role'='customer' then 'customer' else 'cashier' end)
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), new.email, 'customer')
   on conflict (id) do update set email=excluded.email;
   return new;
 end;

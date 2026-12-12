@@ -19,21 +19,32 @@ const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
 
+const STAFF_ROLES = ['admin', 'cashier', 'inventory']
+
 function RequireCustomer() {
-  const { user, loading } = useAuth()
-  if (loading) return <div className="app-loading">Loading IronStock…</div>
+  const { user, profile, loading, profileLoading, profileError } = useAuth()
+  if (loading || profileLoading) return <div className="app-loading">Loading IronStock…</div>
   if (!user) return <Navigate to="/account?next=/checkout" replace />
-  if (!user.role) return <div className="app-loading">Loading your account…</div>
-  if (user.role !== 'customer') return <Navigate to="/admin" replace />
+  if (profileError || !profile || !user.role) return <div className="app-loading">We could not verify your account. Please sign in again.</div>
+  if (profile.is_active === false || user.is_active === false) return <Navigate to="/account?next=/checkout" replace />
+  if (profile.role !== 'customer') return <Navigate to={STAFF_ROLES.includes(profile.role) ? '/admin' : '/'} replace />
   return <Outlet />
 }
 
 function RequireAdmin({ roles }) {
-  const { user, profile, loading } = useAuth()
-  if (loading) return <div className="app-loading">Loading IronStock…</div>
+  const { user, profile, loading, profileLoading, profileError, isDemo } = useAuth()
+  if (loading || profileLoading) return <div className="app-loading">Loading IronStock…</div>
   if (!user) return <Navigate to="/admin/login" replace />
-  if (profile?.is_active === false || user.is_active === false) return <Navigate to="/admin/login" replace />
-  if (roles && !roles.includes(user.role)) return <Navigate to="/admin" replace />
+  // Demo preview has a local demo admin rather than a Supabase profile.
+  const role = isDemo ? user.role : profile?.role
+  const active = isDemo ? user.is_active !== false : profile?.is_active !== false && user.is_active !== false
+  // Fail closed: a missing, unreadable, or inactive profile never receives staff access.
+  if (!isDemo && (profileError || !profile || !role)) return <Navigate to="/admin/login?reason=profile" replace />
+  if (!active) return <Navigate to="/admin/login?reason=inactive" replace />
+  const permittedRoles = roles || STAFF_ROLES
+  if (!permittedRoles.includes(role)) {
+    return <Navigate to={role === 'customer' ? '/' : '/admin/login?reason=role'} replace />
+  }
   return <Outlet />
 }
 

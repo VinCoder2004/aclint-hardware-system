@@ -1,6 +1,6 @@
 # IronStock — Customer Storefront + Admin Console
 
-A single Vite + React + Tailwind application connected to one Supabase project. Customers can browse products and submit guest orders without creating an account. Authorized staff use the protected admin console to manage products, customers, orders, inventory, reporting, and operator accounts.
+A single Vite + React + Tailwind application connected to one Supabase project. Customers can browse products without signing in, then must register or sign in before checkout. Authorized staff use the protected admin console to manage products, customers, orders, inventory, reporting, and operator accounts.
 
 ## 1. Run locally
 
@@ -50,7 +50,7 @@ where id = (
 
 9. Sign in at `/admin/login`. Add products and opening stock from Products.
 
-No customer sign-up is required. The customer storefront is public; checkout calls the `place_customer_order` database function. It validates the current product prices and stock, creates/updates the customer record, records order items, and reserves stock in one database transaction.
+Customer registration is available at `/account`; public self-registration can only request the `customer` role. Checkout calls the `place_customer_order` database function. It validates the authenticated customer, current product prices, and stock, creates/updates the customer record, records order items, and reserves stock in one database transaction.
 
 ## 3. Deploy operator provisioning function
 
@@ -68,12 +68,12 @@ Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROL
 
 ## 4. Main behavior
 
-- **Public storefront:** Homepage, product catalog, category filters, product details, shopping cart, guest checkout, and order lookup.
+- **Public storefront:** Homepage, product catalog, category filters, product details, shopping cart, authenticated checkout, and order lookup.
 - **Admin:** Dashboard, products, customer directory, order processing, inventory restock, reports, user management, and settings.
 - **Order lifecycle:** Pending → Confirmed → Processing → Ready → Completed. Cancellation releases reserved stock. Mark an order Completed only after fulfillment and payment are verified.
 - **Stock control:** Guest checkout validates stock and reserves ordered quantities server-side. Manual stock additions and adjustments are recorded through a database function with role checks.
-- **Roles:** `admin`, `cashier`, and `inventory`. Navigation visibility is only a convenience; Supabase RLS and secured functions enforce access.
-- **Customer identity:** Customers are external parties and do not need accounts. Order lookup requires both the order reference and checkout email.
+- **Roles:** `admin`, `cashier`, `inventory`, and `customer`. Customers cannot enter any staff route. The route guards fail closed while the profile is loading or cannot be verified; Supabase RLS and secured functions also enforce access.
+- **Customer identity:** Customer accounts are separate from staff accounts. Customer order data is scoped to the authenticated customer; order lookup also requires the order reference and matching account email.
 
 ## 5. Stack
 
@@ -98,6 +98,20 @@ Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROL
 - Store browsing and cart are public. Checkout requires a Supabase-authenticated customer account.
 - Customers use `/account` to sign in or register. The checkout route redirects unauthenticated visitors there and returns them to checkout after sign-in.
 - New customer signups are assigned the `customer` role by the auth trigger. Staff sign-in remains at `/admin/login`; the customer storefront links to it discreetly in the footer as **Staff portal**.
-- Run `supabase/customer-checkout-migration.sql` in the Supabase SQL Editor to upgrade an existing database. For a fresh database, `supabase/schema.sql` includes these changes.
+- Run `supabase/customer-checkout-migration.sql` in the Supabase SQL Editor to upgrade an existing database. For a fresh database, `supabase/schema.sql` includes these changes. If customer accounts created before the role trigger fix were incorrectly assigned `cashier`, also run `supabase/customer-role-and-staff-guard-fix.sql` once.
 - In Supabase Auth settings, configure the Site URL and allowed redirect URLs for your deployed storefront. If email confirmation is enabled, customers must confirm their email before checkout.
 - Stock is reserved and deducted atomically when an authenticated customer successfully submits an order. The order is created as `pending`; cancelling it through the admin order-status RPC restores the reserved stock and records an inventory movement.
+
+
+## Customer accounts and staff login security
+
+Run `supabase/customer-staff-access-fix.sql` in the Supabase SQL Editor. All direct
+customer registrations now receive the `customer` profile role by default. Staff
+accounts must be created through the protected `create-user` Edge Function, which
+explicitly assigns `admin`, `cashier`, or `inventory` after account creation.
+
+The staff login now checks the authoritative `profiles.role` and active status.
+Customer-marked accounts are signed out and rejected by the staff login. If an older
+customer account has no `requested_role` metadata and has never placed an order, use
+the commented one-account SQL correction at the end of the migration after replacing
+the email with the exact customer account email.
