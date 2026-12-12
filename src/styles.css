@@ -39,3 +39,21 @@
 .skeleton-rows{padding:8px 16px 16px}
 .skeleton-row{display:flex;gap:28px;align-items:center;padding:16px 0;border-bottom:1px solid #f0f2f5}
 @media(prefers-reduced-motion:reduce){.skeleton{animation:none}}
+
+/* ---- Staff / admin portal emphasis ---- */
+.staff-login-btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:8px;background:#172033;color:#fff;font-size:13px;font-weight:700;white-space:nowrap;transition:background .15s}
+.staff-login-btn:hover{background:#e88724}
+.topline-sep{width:1px;height:12px;background:#455064;margin:0 6px}
+.store-nav .nav-inner .nav-staff{display:none;font-weight:800;color:#c66d11}
+.footer-staff{background:#172033;border:1px solid #2b384e;border-radius:10px;padding:18px}
+.footer-staff b{display:block;color:#fff;font-size:14px;margin:0 0 6px}
+.footer-staff p{color:#9ca7b6;font-size:13px;line-height:1.5;margin:0 0 14px}
+.role-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-10px 0 18px}
+.role-chips span{background:#fff2e4;color:#a8651b;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700}
+@media(max-width:900px){.staff-login-btn span{display:none}.staff-login-btn{width:38px;padding:0;justify-content:center}}
+@media(max-width:800px){.store-nav .nav-inner .nav-staff{display:block}.footer-staff{grid-column:1/-1}}
+.footer-grid>.footer-staff>b{margin:0 0 6px;font-size:14px}
+.footer-grid>.footer-staff>a.btn{display:inline-flex;margin:0;color:#fff;font-size:13px}
+@media(max-width:700px){.header-main{height:auto;flex-wrap:wrap;padding:10px 0;gap:10px}.header-main .store-search{order:3;flex:1 1 100%;max-width:none}.header-actions{margin-left:auto}.header-main .brand-lockup small{display:none}}
+.staff-mobile-link{display:none}
+@media(max-width:700px){.header-main .staff-mobile-link{display:flex;order:4;flex:1 1 100%;align-items:center;justify-content:center;gap:7px;height:36px;border-radius:8px;background:#172033;color:#fff;font-size:13px;font-weight:700}}
