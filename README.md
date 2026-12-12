@@ -91,3 +91,13 @@ Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROL
 - Set up product image Storage and backups before uploading business-critical assets.
 - Confirm tax, delivery charges, payment collection, invoice numbering, and local business requirements with the business. The current checkout intentionally submits an order request; it does not collect online card payments or calculate delivery fees.
 - Review RLS policies and test each role using separate accounts before launch.
+
+
+## Customer accounts and checkout
+
+- Store browsing and cart are public. Checkout requires a Supabase-authenticated customer account.
+- Customers use `/account` to sign in or register. The checkout route redirects unauthenticated visitors there and returns them to checkout after sign-in.
+- New customer signups are assigned the `customer` role by the auth trigger. Staff sign-in remains at `/admin/login`; the customer storefront links to it discreetly in the footer as **Staff portal**.
+- Run `supabase/customer-checkout-migration.sql` in the Supabase SQL Editor to upgrade an existing database. For a fresh database, `supabase/schema.sql` includes these changes.
+- In Supabase Auth settings, configure the Site URL and allowed redirect URLs for your deployed storefront. If email confirmation is enabled, customers must confirm their email before checkout.
+- Stock is reserved and deducted atomically when an authenticated customer successfully submits an order. The order is created as `pending`; cancelling it through the admin order-status RPC restores the reserved stock and records an inventory movement.

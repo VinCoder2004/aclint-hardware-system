@@ -7,13 +7,15 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text not null default '',
   email text unique,
-  role text not null default 'cashier' check (role in ('admin','cashier','inventory')),
+  role text not null default 'cashier' check (role in ('admin','cashier','inventory','customer')),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 alter table public.profiles add column if not exists email text;
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check check (role in ('admin','cashier','inventory','customer'));
 
 create table if not exists public.categories (
   id uuid primary key default gen_random_uuid(),
@@ -57,6 +59,7 @@ create table if not exists public.customers (
   full_name text not null,
   company_name text,
   email text not null unique,
+  auth_user_id uuid unique references auth.users(id) on delete set null,
   phone text,
   address text,
   status text not null default 'active' check (status in ('active','inactive')),
@@ -64,10 +67,13 @@ create table if not exists public.customers (
   updated_at timestamptz not null default now()
 );
 
+alter table public.customers add column if not exists auth_user_id uuid unique references auth.users(id) on delete set null;
+
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   order_number text not null unique,
   customer_id uuid references public.customers(id) on delete set null,
+  user_id uuid references auth.users(id) on delete set null,
   customer_name text not null,
   company_name text,
   customer_email text not null,
@@ -82,6 +88,8 @@ create table if not exists public.orders (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.orders add column if not exists user_id uuid references auth.users(id) on delete set null;
 
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
@@ -147,7 +155,7 @@ create or replace function public.handle_new_auth_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into public.profiles(id, full_name, email, role)
-  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), new.email, 'cashier')
+  values (new.id, coalesce(new.raw_user_meta_data->>'full_name',''), new.email, case when new.raw_user_meta_data->>'requested_role'='customer' then 'customer' else 'cashier' end)
   on conflict (id) do update set email=excluded.email;
   return new;
 end;
@@ -205,6 +213,8 @@ set search_path = public
 as $$
 declare
   v_customer_id uuid;
+  v_user_id uuid := auth.uid();
+  v_auth_email text := lower(coalesce(auth.jwt()->>'email',''));
   v_order_id uuid;
   v_order_number text;
   v_line record;
@@ -213,6 +223,9 @@ declare
   v_subtotal numeric(12,2) := 0;
   v_line_total numeric(12,2);
 begin
+  if v_user_id is null then raise exception 'Please sign in with a customer account before checkout.'; end if;
+  if public.current_user_role() <> 'customer' then raise exception 'A customer account is required to place an order.'; end if;
+  if v_auth_email <> lower(trim(coalesce(p_email,''))) then raise exception 'Checkout email must match your signed-in account.'; end if;
   if nullif(trim(p_customer_name),'') is null or nullif(trim(p_email),'') is null then
     raise exception 'Name and email are required.';
   end if;
@@ -221,15 +234,15 @@ begin
   if p_payment_method not in ('Cash on delivery','Cash on pickup','Bank transfer') then raise exception 'Invalid payment method.'; end if;
   if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'Your cart is empty.'; end if;
 
-  insert into public.customers(full_name, company_name, email, phone, address)
-  values (trim(p_customer_name), nullif(trim(p_company_name),''), lower(trim(p_email)), nullif(trim(p_phone),''), nullif(trim(p_address),''))
+  insert into public.customers(full_name, company_name, email, auth_user_id, phone, address)
+  values (trim(p_customer_name), nullif(trim(p_company_name),''), lower(trim(p_email)), v_user_id, nullif(trim(p_phone),''), nullif(trim(p_address),''))
   on conflict (email) do update set full_name=excluded.full_name, company_name=excluded.company_name,
-    phone=excluded.phone, address=coalesce(excluded.address, public.customers.address), updated_at=now()
+    auth_user_id=excluded.auth_user_id, phone=excluded.phone, address=coalesce(excluded.address, public.customers.address), updated_at=now()
   returning id into v_customer_id;
 
   v_order_number := 'IS-' || to_char(now(),'YYMMDD') || '-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,6));
-  insert into public.orders(order_number, customer_id, customer_name, company_name, customer_email, customer_phone, fulfillment, delivery_address, payment_method, notes, status)
-  values (v_order_number, v_customer_id, trim(p_customer_name), nullif(trim(p_company_name),''), lower(trim(p_email)), nullif(trim(p_phone),''), p_fulfillment, nullif(trim(p_address),''), p_payment_method, nullif(trim(p_notes),''), 'pending')
+  insert into public.orders(order_number, customer_id, user_id, customer_name, company_name, customer_email, customer_phone, fulfillment, delivery_address, payment_method, notes, status)
+  values (v_order_number, v_customer_id, v_user_id, trim(p_customer_name), nullif(trim(p_company_name),''), lower(trim(p_email)), nullif(trim(p_phone),''), p_fulfillment, nullif(trim(p_address),''), p_payment_method, nullif(trim(p_notes),''), 'pending')
   returning id into v_order_id;
 
   for v_line in select * from jsonb_to_recordset(p_items) as x(product_id uuid, quantity numeric) loop
@@ -398,10 +411,10 @@ drop policy if exists "customers_sales_write" on public.customers;
 create policy "customers_sales_write" on public.customers for all to authenticated using (public.current_user_role() in ('admin','cashier')) with check (public.current_user_role() in ('admin','cashier'));
 
 drop policy if exists "orders_sales_read" on public.orders;
-create policy "orders_sales_read" on public.orders for select to authenticated using (public.current_user_role() in ('admin','cashier'));
+create policy "orders_sales_read" on public.orders for select to authenticated using (public.current_user_role() in ('admin','cashier') or user_id=auth.uid());
 drop policy if exists "orders_sales_update" on public.orders; -- Status changes must go through update_order_status() so stock and sales stay consistent.
 drop policy if exists "order_items_sales_read" on public.order_items;
-create policy "order_items_sales_read" on public.order_items for select to authenticated using (public.current_user_role() in ('admin','cashier'));
+create policy "order_items_sales_read" on public.order_items for select to authenticated using (public.current_user_role() in ('admin','cashier') or exists (select 1 from public.orders o where o.id=order_id and o.user_id=auth.uid()));
 drop policy if exists "transactions_sales_read" on public.transactions;
 create policy "transactions_sales_read" on public.transactions for select to authenticated using (public.current_user_role() in ('admin','cashier'));
 drop policy if exists "movements_inventory_read" on public.inventory_movements;

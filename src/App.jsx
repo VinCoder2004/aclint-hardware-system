@@ -8,6 +8,7 @@ import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import OrderTracking, { OrderConfirmation } from './pages/OrderTracking'
 import AdminLogin from './pages/AdminLogin'
+import CustomerAuth from './pages/CustomerAuth'
 const AdminLayout = lazy(() => import('./components/AdminLayout'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'))
@@ -17,6 +18,15 @@ const AdminInventory = lazy(() => import('./pages/admin/AdminInventory'))
 const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
+
+function RequireCustomer() {
+  const { user, loading } = useAuth()
+  if (loading) return <div className="app-loading">Loading IronStock…</div>
+  if (!user) return <Navigate to="/account?next=/checkout" replace />
+  if (!user.role) return <div className="app-loading">Loading your account…</div>
+  if (user.role !== 'customer') return <Navigate to="/admin" replace />
+  return <Outlet />
+}
 
 function RequireAdmin({ roles }) {
   const { user, profile, loading } = useAuth()
@@ -33,7 +43,10 @@ export default function App() {
     <Route path="/products" element={<Storefront catalogOnly/>}/>
     <Route path="/products/:id" element={<ProductDetail/>}/>
     <Route path="/cart" element={<Cart/>}/>
-    <Route path="/checkout" element={<Checkout/>}/>
+    <Route path="/account" element={<CustomerAuth/>}/>
+    <Route element={<RequireCustomer/>}>
+      <Route path="/checkout" element={<Checkout/>}/>
+    </Route>
     <Route path="/order-confirmation" element={<OrderConfirmation/>}/>
     <Route path="/track-order" element={<OrderTracking/>}/>
     <Route path="/admin/login" element={<AdminLogin/>}/>
