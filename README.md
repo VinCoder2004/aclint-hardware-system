@@ -25,7 +25,7 @@ Demo admin portal: `/admin/login`. In Demo Preview mode, enter any email and pas
 
 ## 2. Connect the single Supabase project
 
-1. Create one Supabase project for this Hardware Services application.
+1. Create one Supabase project for this IronStock application.
 2. Open **Project Settings → API**.
 3. Copy the Project URL and `anon` / publishable key into `.env`:
 

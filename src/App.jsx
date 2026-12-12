@@ -1,13 +1,22 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
+import { Toaster } from './components/Shared'
 import Storefront from './pages/Storefront'
 import ProductDetail from './pages/ProductDetail'
 import Cart from './pages/Cart'
 import Checkout from './pages/Checkout'
 import OrderTracking, { OrderConfirmation } from './pages/OrderTracking'
 import AdminLogin from './pages/AdminLogin'
-import AdminLayout from './components/AdminLayout'
-import { AdminDashboard, AdminProducts, AdminOrders, AdminCustomers, AdminInventory, AdminReports, AdminUsers, AdminSettings } from './pages/admin/AdminPages'
+const AdminLayout = lazy(() => import('./components/AdminLayout'))
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
+const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'))
+const AdminOrders = lazy(() => import('./pages/admin/AdminOrders'))
+const AdminCustomers = lazy(() => import('./pages/admin/AdminCustomers'))
+const AdminInventory = lazy(() => import('./pages/admin/AdminInventory'))
+const AdminReports = lazy(() => import('./pages/admin/AdminReports'))
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'))
 
 function RequireAdmin({ roles }) {
   const { user, profile, loading } = useAuth()
@@ -19,7 +28,7 @@ function RequireAdmin({ roles }) {
 }
 
 export default function App() {
-  return <Routes>
+  return <><Toaster/><Suspense fallback={<div className="app-loading">Loading…</div>}><Routes>
     <Route path="/" element={<Storefront/>}/>
     <Route path="/products" element={<Storefront catalogOnly/>}/>
     <Route path="/products/:id" element={<ProductDetail/>}/>
@@ -38,8 +47,6 @@ export default function App() {
         <Route element={<RequireAdmin roles={['admin','cashier']}/> }>
           <Route path="customers" element={<AdminCustomers/>}/>
           <Route path="orders" element={<AdminOrders/>}/>
-        </Route>
-        <Route element={<RequireAdmin roles={['admin','cashier']}/> }>
           <Route path="reports" element={<AdminReports/>}/>
         </Route>
         <Route element={<RequireAdmin roles={['admin']}/> }>
@@ -49,5 +56,5 @@ export default function App() {
       </Route>
     </Route>
     <Route path="*" element={<Navigate to="/" replace/>}/>
-  </Routes>
+  </Routes></Suspense></>
 }
